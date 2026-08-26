@@ -45,6 +45,7 @@
 		array->size-=1; \
 		return out; \
  	}
+
 #define PV_get(owner, type) \
 	static type* get(const owner* array, size_t index) { \
 		if (!array) { \
