@@ -10,6 +10,7 @@ add_executable(minimalGL
         core/memallocate/memallocate.c
         core/pVoidArray/pVoidArray.c
         core/pVoidArray/pVoidArray.h
+        core/litecomponent/litecomp.h
 )
 
 target_compile_definitions(minimalGL PRIVATE

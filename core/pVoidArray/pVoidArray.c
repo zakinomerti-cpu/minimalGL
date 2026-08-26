@@ -2,24 +2,7 @@
 #include "../memallocate/memallocate.h"
 #include <stdlib.h>
 
-static int8_t push(pVoidArray* array, void* element) {
-    if (!array) {
-        return -1;
-    }
-    if (array->capacity <= array->size) {
-        size_t nCap = array->capacity == 0 ? 4 : array->capacity * 2;
-        void** tmp = realloc(array->array, nCap * sizeof(void*));
-        if (!tmp) {
-            return -2;
-        }
-        array->capacity = nCap;
-        array->array = tmp;
-    }
-    array->array[array->size] = element;
-    array->size+=1;
-    return 0;
-
-}
+PV_push(pVoidArray, void)
 
 static void* last(const pVoidArray* array) {
     if (!array) {
@@ -31,30 +14,8 @@ static void* last(const pVoidArray* array) {
     return array->array[array->size-1];
 }
 
-static void* pop(pVoidArray* array) {
-    if (!array) {
-        return NULL;
-    }
-    if (!array->size) {
-        return NULL;
-    }
-    void* out = last(array);
-    array->size-=1;
-    return out;
-}
-
-static void* get(const pVoidArray* array, size_t index) {
-    if (!array) {
-        return NULL;
-    }
-    if (!array->size) {
-        return NULL;
-    }
-    if (index >= array->size) {
-        return NULL;
-    }
-    return array->array[index];
-}
+PV_pop(pVoidArray, void)
+PV_get(pVoidArray, void)
 
 static int8_t set(pVoidArray* array, void* element, size_t index) {
     if (!array) {
