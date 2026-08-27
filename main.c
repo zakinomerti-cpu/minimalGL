@@ -13,7 +13,7 @@ int8_t testcallback(void* value, int index, void* args) {
     return 1;
 }
 
-int main(void) {
+int dmain(void) {
     printf("Hello, World1!\n");
 
     pVoidArray* array;

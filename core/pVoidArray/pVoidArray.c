@@ -1,8 +1,19 @@
 #include "pVoidArray.h"
 #include "../memallocate/memallocate.h"
-#include <stdlib.h>
 
-PV_push(pVoidArray, void)
+static int8_t push(pVoidArray* array, void* element) {
+    if (!array) return -1;
+    if (array->capacity <= array->size) {
+        size_t nCap = array->capacity == 0 ? 4 : array->capacity * 2;
+        void** tmp = memreallocate(array->array, nCap * sizeof(void*));
+        if (!tmp) return -2;
+        array->capacity = nCap;
+        array->array = tmp;
+    }
+    array->array[array->size] = element;
+    array->size+=1;
+    return 0;
+}
 
 static void* last(const pVoidArray* array) {
     if (!array) {
@@ -14,8 +25,29 @@ static void* last(const pVoidArray* array) {
     return array->array[array->size-1];
 }
 
-PV_pop(pVoidArray, void)
-PV_get(pVoidArray, void)
+static void* pop(pVoidArray* array) {
+    if (!array) {
+        return NULL;
+    }
+    if (!array->size) {
+        return NULL;
+    }
+    void* out = last(array);
+    array->size-=1;
+    return out;
+}
+static void* get(const pVoidArray* array, size_t index) { \
+    if (!array) {
+        return NULL;
+    }
+    if (!array->size) {
+        return NULL;
+    }
+    if (index >= array->size) {
+        return NULL;
+    }
+    return array->array[index];
+}
 
 static int8_t set(pVoidArray* array, void* element, size_t index) {
     if (!array) {
@@ -46,7 +78,7 @@ static size_t capacity(const pVoidArray* array) {
     if (!array) {
         return 0;
     }
-    if (!array->size) {
+    if (!array->capacity) {
         return 0;
     }
     return array->capacity;
@@ -60,8 +92,9 @@ static int8_t reserve(pVoidArray* array, size_t capacity) {
         return -1;
     }
     for (size_t i = 0; i < capacity; i+=1) {
-        array->array[i] = NULL;
+        push(array, NULL);
     }
+    array->size -= capacity;
     return 0;
 }
 
@@ -77,7 +110,10 @@ static void* premove(pVoidArray* array, size_t index) {
     }
 
     void* out = array->array[index];
-    set(array, NULL, index);
+    for (size_t i = index; i < array->size-1; i+=1) {
+        array->array[i] = array->array[i+1];
+    }
+    array->size-=1;
     return out;
 }
 
@@ -121,9 +157,24 @@ int8_t pVoidArray_new_hidden(pVoidArray** array,
         return -1;
     }
 
-    (*array)->array = NULL;
+    (*array)->array = memallocate_debug(
+        sizeof(void*), file, line, func
+    );
     (*array)->size = 0;
     (*array)->capacity = 0;
     (*array)->ops = &interface;
+    return 0;
+}
+
+int8_t pVoidArray_delete(pVoidArray** array) {
+    if (!array) {
+        return -1;
+    }
+    if (!(*array)->capacity) {
+        return -1;
+    }
+    memfree((*array)->array);
+    memfree(*array);
+    *array = NULL;
     return 0;
 }

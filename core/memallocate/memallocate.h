@@ -3,7 +3,6 @@
 #include <stddef.h>
 
 #ifdef __DEBUG__
-#include <stddef.h>
 #include <assert.h>
 #include <stdio.h>
 
@@ -15,11 +14,33 @@ void* memallocate_debug
     const char* func
 );
 
+void* memreallocate_debug
+(
+	void* ptr,
+	size_t size,
+	const char* file,
+	size_t line,
+	const char* func
+);
+
+const char* getFile(void* ptr);
+size_t getLine(void* ptr);
+const char* getFunc(void* ptr);
+
 int memfree_debug(void* ptr);
 void memcheck_dump_leaks(void);
 
 #define memallocate(size) memallocate_debug \
 ( \
+	size, \
+	__FILE__, \
+	__LINE__, \
+	__func__ \
+)
+
+#define memreallocate(ptr, size) memreallocate_debug \
+( \
+	ptr, \
 	size, \
 	__FILE__, \
 	__LINE__, \

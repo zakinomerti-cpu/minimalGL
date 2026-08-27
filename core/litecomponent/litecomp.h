@@ -17,7 +17,7 @@ typedef struct liteComp {
     liteCompInterface* ops;
 } liteComp;
 
-PV_DECLARE(liteObjInterface, struct liteObj, pVoidArrayEachFn, liteComp);
+PV_DECLARE_INTERFACE(liteObjInterface, struct liteObj, pVoidArrayEachFn, liteComp);
 
 typedef struct liteObj {
     pVoidArray* array;

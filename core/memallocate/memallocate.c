@@ -57,6 +57,44 @@ void* memallocate_debug
 	return (void*)memory_pointer;
 }
 
+void* memreallocate_debug
+(
+	void* ptr,
+	size_t size,
+	const char* file,
+	size_t line,
+	const char* func
+)
+{
+	AllocationInfo* info;
+	size_t allocInfoHeader_size = sizeof(AllocationInfo);
+	if(ptr) {
+		info = (AllocationInfo*)((uint8_t*)ptr-allocInfoHeader_size);
+		if (info->magic != MAGICNUMBERMEMALLOCATE) return NULL;
+	}
+	else {
+		return memallocate_debug(size, file, line, func);
+	}
+
+	AllocationInfo* tmp = realloc(info, size+allocInfoHeader_size);
+	if (!tmp) return NULL;
+
+	if (tmp->prev) {
+		tmp->prev->next = tmp;
+	}
+
+	if (tmp->next) {
+		tmp->next->prev = tmp;
+	}
+
+	if (last_alloc_info == info) {
+		last_alloc_info = tmp;
+	}
+
+	tmp->requested_size = size;
+	return (uint8_t *)tmp + allocInfoHeader_size;
+}
+
 int memfree_debug(void* ptr) {
 	if(!ptr) return -1;
 
@@ -111,6 +149,34 @@ void memcheck_dump_leaks(void) {
 	printf("[MEMCHECK] Summary: Found %zu leak(s), total lost: %zu bytes.\n",
 		   total_leaked_blocks, total_leaked_bytes);
 	printf("==================================================\n\n");
+}
+
+const char* getFile(void* ptr) {
+	if(!ptr) return NULL;
+	size_t allocInfoHeader_size = sizeof(AllocationInfo);
+	uint8_t* mem_ptr = (uint8_t*)ptr;
+	mem_ptr -= allocInfoHeader_size;
+	AllocationInfo* info = (AllocationInfo*)mem_ptr;
+	if (info->magic != MAGICNUMBERMEMALLOCATE) return NULL;
+	return info->file;
+}
+
+size_t getLine(void* ptr) {
+	size_t allocInfoHeader_size = sizeof(AllocationInfo);
+	uint8_t* mem_ptr = (uint8_t*)ptr;
+	mem_ptr -= allocInfoHeader_size;
+	AllocationInfo* info = (AllocationInfo*)mem_ptr;
+	if (info->magic != MAGICNUMBERMEMALLOCATE) return 0;
+	return info->line;
+}
+
+const char* getFunc(void* ptr) {
+	size_t allocInfoHeader_size = sizeof(AllocationInfo);
+	uint8_t* mem_ptr = (uint8_t*)ptr;
+	mem_ptr -= allocInfoHeader_size;
+	AllocationInfo* info = (AllocationInfo*)mem_ptr;
+	if (info->magic != MAGICNUMBERMEMALLOCATE) return NULL;
+	return info->func;
 }
 
 #else
