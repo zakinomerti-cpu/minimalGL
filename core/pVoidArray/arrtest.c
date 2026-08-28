@@ -2,130 +2,190 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../memallocate/memallocate.h"
 
+#include "../memallocate/memallocate.h"
 #include "pVoidArray.h"
 
-typedef struct IntArray {
-    pVoidArray *pVoidArr;
-} IntArray;
+typedef struct IntArray IntArray;
 
-PV_push(IntArray, pVoidArr, int)
-PV_pop(IntArray, pVoidArr, int)
-PV_get(IntArray, pVoidArr, int)
-PV_set(IntArray, pVoidArr, int)
-PV_last(IntArray, pVoidArr, int)
-PV_size(IntArray, pVoidArr)
-PV_capacity(IntArray, pVoidArr)
-PV_reserve(IntArray, pVoidArr)
-PV_remove(IntArray, pVoidArr, int)
-PV_clear(IntArray, pVoidArr)
-PV_foreach(IntArray, pVoidArr)
+PV_DECLARE_INTERFACE(IntArrayInterface, IntArray, pVoidArrayEachFn, int)
+PV_DECLARE_CONTAINER(IntArray, IntArrayInterface, pVoidArr)
+
+PV_REALIZE_INTERFACE(IntArray, pVoidArr, int)
+PV_REALIZE_CONTAINER(
+    IntArray,
+    IntArrayInterface,
+    pVoidArr,
+    IntArray_new_hidden
+)
+
+#define IntArray_new(array) \
+    IntArray_new_hidden((array), __FILE__, __LINE__, __func__)
+
+static int *new_int(int value) {
+    int *number = malloc(sizeof(*number));
+    assert(number != NULL);
+    *number = value;
+    return number;
+}
 
 static int8_t sum_each(void *value, size_t index, void *args) {
     int *sum = args;
     int *number = value;
 
+    if (!sum || !number) {
+        return PV_OUTCODE_ARG_NULL;
+    }
+
     printf("  [%zu] = %d\n", index, *number);
     *sum += *number;
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
-static void destroy_values(pVoidArray *array) {
-    if (array == NULL) return;
+static void destroy_int_array_values(IntArray *array) {
+    if (!array || !array->pVoidArr) {
+        return;
+    }
 
-    for (size_t i = 0; i < array->size; ++i) {
-        free(array->array[i]);
-        array->array[i] = NULL;
+    for (size_t i = 0; i < array->pVoidArr->size; ++i) {
+        free(array->pVoidArr->array[i]);
+        array->pVoidArr->array[i] = NULL;
     }
 }
 
+static void IntArray_delete(IntArray **array) {
+    if (!array || !*array) {
+        return;
+    }
+
+    destroy_int_array_values(*array);
+    assert(pVoidArray_delete(&(*array)->pVoidArr) == PV_OUTCODE_OK);
+    memfree(*array);
+    *array = NULL;
+}
+
 int main(void) {
-    IntArray ints = {0};
+    IntArray *ints = NULL;
+    int8_t outcode;
+    size_t out_size = 0;
+    size_t out_capacity = 0;
+    int *out_value = NULL;
 
-    assert(pVoidArray_new(&ints.pVoidArr) == 0);
-    assert(ints.pVoidArr != NULL);
-    assert(ints.pVoidArr->ops != NULL);
+    puts("== create typed container ==");
+    assert(IntArray_new(&ints) == PV_OUTCODE_OK);
+    assert(ints != NULL);
+    assert(ints->pVoidArr != NULL);
+    assert(ints->ops != NULL);
 
-    puts("== initial ==");
-    assert(IntArray_size(&ints) == 0);
-    assert(IntArray_capacity(&ints) == 0);
-    assert(IntArray_get(&ints, 0) == NULL);
-    assert(IntArray_pop(&ints) == NULL);
-    assert(IntArray_last(&ints) == NULL);
+    puts("== initial state ==");
+    assert(ints->ops->size(ints, &out_size) == PV_OUTCODE_OK);
+    assert(out_size == 0);
+    assert(ints->ops->capacity(ints, &out_capacity) == PV_OUTCODE_OK);
+    assert(out_capacity == 0);
+    assert(ints->ops->get(ints, &out_value, 0) == PV_OUTCODE_EMPTY_ARR);
+    assert(ints->ops->pop(ints, &out_value) == PV_OUTCODE_EMPTY_ARR);
+    assert(ints->ops->last(ints, &out_value) == PV_OUTCODE_EMPTY_ARR);
 
-    puts("== test1 ==");
-    assert(IntArray_reserve(&ints, 8) == 0);
-    assert(IntArray_capacity(&ints) >= 8);
+    puts("== reserve through typed ops ==");
+    assert(ints->ops->reserve(ints, 8) == PV_OUTCODE_OK);
+    assert(ints->ops->capacity(ints, &out_capacity) == PV_OUTCODE_OK);
+    assert(out_capacity >= 8);
+    assert(ints->ops->reserve(ints, 4) == PV_OUTCODE_OK);
 
-    int *a = malloc(sizeof *a);
-    int *b = malloc(sizeof *b);
-    int *c = malloc(sizeof *c);
-    int *replacement = malloc(sizeof *replacement);
-    assert(a && b && c && replacement);
+    int *a = new_int(10);
+    int *b = new_int(20);
+    int *c = new_int(30);
+    int *replacement = new_int(99);
 
-    *a = 10;
-    *b = 20;
-    *c = 30;
-    *replacement = 99;
+    puts("== push through wrapper functions ==");
+    assert(IntArray_push(ints, a) == PV_OUTCODE_OK);
+    assert(IntArray_push(ints, b) == PV_OUTCODE_OK);
+    assert(IntArray_push(ints, c) == PV_OUTCODE_OK);
 
-    puts("== push ==");
-    assert(IntArray_push(&ints, a) == 0);
-    assert(IntArray_push(&ints, b) == 0);
-    assert(IntArray_push(&ints, c) == 0);
-    printf("%llu\n", IntArray_size(&ints));
-    assert(IntArray_size(&ints) == 3);
-    assert(*IntArray_get(&ints, 0) == 10);
-    assert(*IntArray_get(&ints, 1) == 20);
-    assert(*IntArray_get(&ints, 2) == 30);
-    assert(IntArray_get(&ints, 3) == NULL);
-    assert(*IntArray_last(&ints) == 30);
+    assert(IntArray_size(ints, &out_size) == PV_OUTCODE_OK);
+    assert(out_size == 3);
+    assert(IntArray_get(ints, &out_value, 0) == PV_OUTCODE_OK);
+    assert(out_value == a && *out_value == 10);
+    assert(IntArray_get(ints, &out_value, 1) == PV_OUTCODE_OK);
+    assert(out_value == b && *out_value == 20);
+    assert(IntArray_get(ints, &out_value, 2) == PV_OUTCODE_OK);
+    assert(out_value == c && *out_value == 30);
+    assert(IntArray_get(ints, &out_value, 3) == PV_OUTCODE_INVALID_INPUT_INDEX);
 
-    puts("== set ==");
-    int *old = IntArray_get(&ints, 1);
-    assert(IntArray_set(&ints, replacement, 1) == 0);
-    assert(*IntArray_get(&ints, 1) == 99);
-    free(old);
+    puts("== set and last ==");
+    assert(IntArray_set(ints, replacement, 1) == PV_OUTCODE_OK);
+    free(b);
+    b = NULL;
+    assert(IntArray_last(ints, &out_value) == PV_OUTCODE_OK);
+    assert(out_value == c && *out_value == 30);
+    assert(IntArray_get(ints, &out_value, 1) == PV_OUTCODE_OK);
+    assert(out_value == replacement && *out_value == 99);
 
     puts("== foreach ==");
     int sum = 0;
-    assert(IntArray_foreach(&ints, sum_each, &sum) == 0);
+    assert(IntArray_foreach(ints, sum_each, &sum) == PV_OUTCODE_OK);
     assert(sum == 139);
 
     puts("== remove ==");
-    int *removed = IntArray_remove(&ints, 1);
+    int *removed = NULL;
+    assert(IntArray_remove(ints, &removed, 1) == PV_OUTCODE_OK);
     assert(removed == replacement);
     assert(*removed == 99);
     free(removed);
-    //assert(IntArray_size(&ints) == 2);
-    assert(*IntArray_get(&ints, 0) == 10);
-    assert(*IntArray_get(&ints, 1) == 30);
+    replacement = NULL;
+
+    assert(IntArray_size(ints, &out_size) == PV_OUTCODE_OK);
+    assert(out_size == 2);
+    assert(IntArray_get(ints, &out_value, 0) == PV_OUTCODE_OK);
+    assert(out_value == a);
+    assert(IntArray_get(ints, &out_value, 1) == PV_OUTCODE_OK);
+    assert(out_value == c);
 
     puts("== pop ==");
-    int *popped = IntArray_pop(&ints);
+    int *popped = NULL;
+    assert(IntArray_pop(ints, &popped) == PV_OUTCODE_OK);
     assert(popped == c);
     assert(*popped == 30);
     free(popped);
-    assert(IntArray_size(&ints) == 1);
-    assert(*IntArray_last(&ints) == 10);
+    c = NULL;
+
+    assert(IntArray_size(ints, &out_size) == PV_OUTCODE_OK);
+    assert(out_size == 1);
 
     puts("== clear ==");
-    assert(IntArray_clear(&ints) == 0);
-    assert(IntArray_size(&ints) == 0);
-    assert(IntArray_get(&ints, 0) == NULL);
+    assert(IntArray_clear(ints) == PV_OUTCODE_OK);
+    assert(IntArray_size(ints, &out_size) == PV_OUTCODE_OK);
+    assert(out_size == 0);
+    assert(IntArray_clear(ints) == PV_OUTCODE_EMPTY_ARR);
 
-    puts("== invalid owner ==");
-    assert(IntArray_push(NULL, a) == -1);
-    assert(IntArray_get(NULL, 0) == NULL);
-    assert(IntArray_size(NULL) == 0);
-    assert(IntArray_clear(NULL) == -1);
+    puts("== null element ==");
+    assert(IntArray_push(ints, NULL) == PV_OUTCODE_OK);
+    out_value = (int *)0x1;
+    assert(IntArray_get(ints, &out_value, 0) == PV_OUTCODE_OK);
+    assert(out_value == NULL);
+    assert(IntArray_clear(ints) == PV_OUTCODE_OK);
 
-    destroy_values(ints.pVoidArr);
-    assert(pVoidArray_delete(&ints.pVoidArr) == 0);
-    assert(ints.pVoidArr == NULL);
+    puts("== invalid arguments ==");
+    assert(IntArray_push(NULL, a) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_get(NULL, &out_value, 0) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_get(ints, NULL, 0) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_pop(NULL, &out_value) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_pop(ints, NULL) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_last(NULL, &out_value) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_last(ints, NULL) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_size(NULL, &out_size) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_size(ints, NULL) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_capacity(NULL, &out_capacity) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_capacity(ints, NULL) == PV_OUTCODE_ARG_NULL);
+    assert(IntArray_foreach(NULL, sum_each, &sum) == PV_OUTCODE_ARG_NULL);
+
+    IntArray_delete(&ints);
+    assert(ints == NULL);
+
+    outcode = pVoidArray_delete(NULL);
+    assert(outcode == PV_OUTCODE_ARG_NULL);
 
     memcheck_dump_leaks();
-
-    puts("All pVoidArray tests passed.");
+    puts("All typed pVoidArray tests passed.");
     return 0;
 }

@@ -2,145 +2,157 @@
 #include "../memallocate/memallocate.h"
 
 static int8_t push(pVoidArray* array, void* element) {
-    if (!array) return -1;
+    if (!array) return PV_OUTCODE_ARG_NULL;
     if (array->capacity <= array->size) {
         size_t nCap = array->capacity == 0 ? 4 : array->capacity * 2;
-        void** tmp = memreallocate(array->array, nCap * sizeof(void*));
-        if (!tmp) return -2;
+
+        const char* file = getFile(array);
+        size_t line = getLine(array);
+        const char* func = getFunc(array);
+        void** tmp = memreallocate_debug(
+            array->array, nCap * sizeof(void*),
+            file, line, func
+        );
+        if (!tmp) return PV_OUTCODE_ALLOC_ERROR;
         array->capacity = nCap;
         array->array = tmp;
     }
     array->array[array->size] = element;
     array->size+=1;
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
-static void* last(const pVoidArray* array) {
-    if (!array) {
-        return NULL;
+static int8_t last(const pVoidArray* array, void** out) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return NULL;
+        return PV_OUTCODE_EMPTY_ARR;
     }
-    return array->array[array->size-1];
+
+    *out = array->array[array->size-1];
+    return PV_OUTCODE_OK;
 }
 
-static void* pop(pVoidArray* array) {
-    if (!array) {
-        return NULL;
+static int8_t pop(pVoidArray* array, void** out) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return NULL;
+        return PV_OUTCODE_EMPTY_ARR;
     }
-    void* out = last(array);
+    *out = array->array[array->size-1];
     array->size-=1;
-    return out;
+    return PV_OUTCODE_OK;
 }
-static void* get(const pVoidArray* array, size_t index) { \
-    if (!array) {
-        return NULL;
+static int8_t get(const pVoidArray* array, void** out, size_t index) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return NULL;
+        return PV_OUTCODE_EMPTY_ARR;
     }
     if (index >= array->size) {
-        return NULL;
+        return PV_OUTCODE_INVALID_INPUT_INDEX;
     }
-    return array->array[index];
+    *out = array->array[index];
+    return PV_OUTCODE_OK;
 }
 
 static int8_t set(pVoidArray* array, void* element, size_t index) {
     if (!array) {
-        return -1;
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return -1;
+        return PV_OUTCODE_EMPTY_ARR;
     }
     if (index >= array->size) {
-        return -1;
+        return PV_OUTCODE_INVALID_INPUT_INDEX;
     }
     array->array[index] = element;
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
-static size_t size(const pVoidArray* array) {
+static int8_t size(const pVoidArray* array, size_t* out) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
+    }
+
+    *out = array->size;
+    return PV_OUTCODE_OK;
+}
+
+static int8_t capacity(const pVoidArray* array, size_t* out) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
+    }
+
+    *out = array->capacity;
+    return PV_OUTCODE_OK;
+}
+
+static int8_t reserve(pVoidArray* array, size_t newCapacity) {
     if (!array) {
-        return 0;
+        return PV_OUTCODE_ARG_NULL;
+    }
+    if (array->capacity >= newCapacity) {
+        return PV_OUTCODE_OK;
+    }
+    const char* file = getFile(array);
+    size_t line = getLine(array);
+    const char* func = getFunc(array);
+    void** tmp = memreallocate_debug(
+        array->array, sizeof(void*)*newCapacity,
+        file, line, func);
+    if (!tmp) return PV_OUTCODE_ALLOC_ERROR;
+    array->capacity = newCapacity;
+    array->array = tmp;
+    return PV_OUTCODE_OK;
+}
+
+static int8_t premove(pVoidArray* array, void** out, size_t index) {
+    if (!array || !out) {
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return 0;
-    }
-
-    return array->size;
-}
-
-static size_t capacity(const pVoidArray* array) {
-    if (!array) {
-        return 0;
-    }
-    if (!array->capacity) {
-        return 0;
-    }
-    return array->capacity;
-}
-
-static int8_t reserve(pVoidArray* array, size_t capacity) {
-    if (!array) {
-        return -1;
-    }
-    if (!capacity) {
-        return -1;
-    }
-    for (size_t i = 0; i < capacity; i+=1) {
-        push(array, NULL);
-    }
-    array->size -= capacity;
-    return 0;
-}
-
-static void* premove(pVoidArray* array, size_t index) {
-    if (!array) {
-        return NULL;
-    }
-    if (!array->size) {
-        return NULL;
+        return PV_OUTCODE_EMPTY_ARR;
     }
     if (index >= array->size) {
-        return NULL;
+        return PV_OUTCODE_INVALID_INPUT_INDEX;
     }
 
-    void* out = array->array[index];
+    *out = array->array[index];
     for (size_t i = index; i < array->size-1; i+=1) {
         array->array[i] = array->array[i+1];
     }
     array->size-=1;
-    return out;
+    return PV_OUTCODE_OK;
 }
 
 static int8_t clear(pVoidArray* array) {
     if (!array) {
-        return -1;
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return -1;
+        return PV_OUTCODE_EMPTY_ARR;
     }
     array->size = 0;
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
 static int8_t for_each(pVoidArray* array, pVoidArrayEachFn f, void* args) {
     if (!array) {
-        return -1;
+        return PV_OUTCODE_ARG_NULL;
     }
     if (!array->size) {
-        return -1;
+        return PV_OUTCODE_EMPTY_ARR;
     }
     for (size_t i = 0; i < array->size; i+=1) {
         void* value = array->array[i];
         f(value, i, args);
     }
 
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
 static const pVoidArrayInterface interface = {
@@ -150,31 +162,30 @@ static const pVoidArrayInterface interface = {
 int8_t pVoidArray_new_hidden(pVoidArray** array,
     const char* file, size_t line, const char* func) {
 
+    if(!array) return PV_OUTCODE_ARG_NULL;
     (*array) = (pVoidArray*) memallocate_debug(
         sizeof(pVoidArray), file, line, func);
 
     if (!*array) {
-        return -1;
+        return PV_OUTCODE_ALLOC_ERROR;
     }
 
-    (*array)->array = memallocate_debug(
-        sizeof(void*), file, line, func
-    );
+    (*array)->array = NULL;
     (*array)->size = 0;
     (*array)->capacity = 0;
     (*array)->ops = &interface;
-    return 0;
+    return PV_OUTCODE_OK;
 }
 
 int8_t pVoidArray_delete(pVoidArray** array) {
     if (!array) {
-        return -1;
+        return PV_OUTCODE_ARG_NULL;
     }
-    if (!(*array)->capacity) {
-        return -1;
+    if(!*array) {
+        return PV_OUTCODE_INVALID_ARR;
     }
     memfree((*array)->array);
     memfree(*array);
     *array = NULL;
-    return 0;
+    return PV_OUTCODE_OK;
 }
