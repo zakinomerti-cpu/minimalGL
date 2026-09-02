@@ -1,10 +1,11 @@
 #include "memallocate.h"
-#include <stdint.h>
-#include <stdlib.h>
+#include "../win32/kernel32.h"
+#include "../win32/user32.h"
 
 #ifdef __DEBUG__
-
 #define MAGICNUMBERMEMALLOCATE 0xABCDABCDABCD1111
+
+static HANDLE procHeap = NULL;
 
 typedef struct AllocationInfo {
 	uint64_t	magic;
@@ -31,8 +32,9 @@ void* memallocate_debug
 	const char* func
 )
 {
+	if (!procHeap) procHeap = GetProcessHeap();
 	size_t allocInfoHeader_size = sizeof(AllocationInfo);
-	void* memory = malloc(size+allocInfoHeader_size);
+	void* memory = HeapAlloc(procHeap, 0, size+allocInfoHeader_size);
 	if(!memory) return NULL;
 
 	AllocationInfo* info = (AllocationInfo*)memory;
@@ -67,6 +69,7 @@ void* memreallocate_debug
 )
 {
 	AllocationInfo* info;
+	if (!procHeap) procHeap = GetProcessHeap();
 	size_t allocInfoHeader_size = sizeof(AllocationInfo);
 	if(ptr) {
 		info = (AllocationInfo*)((uint8_t*)ptr-allocInfoHeader_size);
@@ -76,7 +79,7 @@ void* memreallocate_debug
 		return memallocate_debug(size, file, line, func);
 	}
 
-	AllocationInfo* tmp = realloc(info, size+allocInfoHeader_size);
+	AllocationInfo* tmp = HeapReAlloc(procHeap, 0, info, size+allocInfoHeader_size);
 	if (!tmp) return NULL;
 
 	if (tmp->prev) {
@@ -97,7 +100,7 @@ void* memreallocate_debug
 
 int memfree_debug(void* ptr) {
 	if(!ptr) return -1;
-
+	if (!procHeap) procHeap = GetProcessHeap();
 	size_t allocInfoHeader_size = sizeof(AllocationInfo);
 	uint8_t* mem_ptr = (uint8_t*)ptr;
 
@@ -115,30 +118,55 @@ int memfree_debug(void* ptr) {
 	else
 		last_alloc_info = info->prev;
 
-	free(info);
+	HeapFree(procHeap, 0, info);
 	return 0;
 }
 
 void memcheck_dump_leaks(void) {
+	HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+	char outstr1[] = "==================================================\n";
+	char outstr2[] = "[MEMCHECK] No memory leaks detected. Great job!\n";
+	char outstr3[] = "[MEMCHECK] WARNING! Memory leaks detected:\n";
+
+
+	//WriteConsoleA(h, "[CRITICAL ERROR] Попытка ", 5, NULL, NULL);
 	if (!last_alloc_info) {
-		printf("\n==================================================\n");
-		printf("[MEMCHECK] No memory leaks detected. Great job!\n");
-		printf("==================================================\n");
+		WriteConsoleA(h, outstr1, sizeof(outstr1)-1, NULL, NULL);
+		WriteConsoleA(h, outstr2, sizeof(outstr1)-1, NULL, NULL);
+		WriteConsoleA(h, outstr1, sizeof(outstr1)-1, NULL, NULL);
 		return;
 	}
 
-	printf("\n==================================================\n");
-	printf("[MEMCHECK] WARNING! Memory leaks detected:\n");
-	printf("==================================================\n");
+	WriteConsoleA(h, outstr1, sizeof(outstr1)-1, NULL, NULL);
+	WriteConsoleA(h, outstr3, sizeof(outstr1)-1, NULL, NULL);
+	WriteConsoleA(h, outstr1, sizeof(outstr1)-1, NULL, NULL);
 
 	AllocationInfo* current = last_alloc_info;
 	size_t total_leaked_bytes = 0;
 	size_t total_leaked_blocks = 0;
 
 	while (current) {
-		printf(" -> Block: %p | Size: %zu bytes\n", (void*)current, current->requested_size);
-		printf("	Allocated in: %s() -> %s:%zu\n", current->func, current->file, current->line);
-		printf(" ------------------------------------------------\n");
+
+		char currentPointer[16];
+		char currentSize[16];
+		char currentFile[128];
+		char currentLine[128];
+		char currentFunc[128];
+		wsprintfA(currentPointer, "0x%Ix\r\0", (uintptr_t)current);
+		wsprintfA(currentSize, "0x%Ix\r\0", current->requested_size);
+		wsprintfA(currentFile, "%s\0", current->file);
+		wsprintfA(currentLine, "%s\0", current->line);
+		wsprintfA(currentFunc, "%s\0", current->func);
+
+		char currentOut1[128];
+		wsprintfA(currentOut1, " -> Block: %s | Size: %s bytes\n\0", currentPointer, currentSize);
+
+		char currentOut2[256];
+		wsprintfA(currentOut2, "	Allocated in: %s() -> %s:%s\n\0", currentFunc, currentFile, currentLine);
+
+		WriteConsoleA(h, currentOut1, sizeof(currentOut1)-1, NULL, NULL);
+		WriteConsoleA(h, currentOut2, sizeof(currentOut2)-1, NULL, NULL);
+
 
 		total_leaked_bytes += current->requested_size;
 		total_leaked_blocks++;
@@ -146,9 +174,10 @@ void memcheck_dump_leaks(void) {
 		current = current->prev;
 	}
 
-	printf("[MEMCHECK] Summary: Found %zu leak(s), total lost: %zu bytes.\n",
-		   total_leaked_blocks, total_leaked_bytes);
-	printf("==================================================\n\n");
+	char outstr4[128];
+	wsprintfA(outstr4, "[MEMCHECK] Summary: Found %d leak(s), total lost: %d bytes.\n", total_leaked_blocks, total_leaked_bytes);
+	WriteConsoleA(h, outstr4, sizeof(outstr4)-1, NULL, NULL);
+	WriteConsoleA(h, outstr1, sizeof(outstr1)-1, NULL, NULL);
 }
 
 const char* getFile(void* ptr) {

@@ -64,7 +64,7 @@ static void IntArray_delete(IntArray **array) {
     *array = NULL;
 }
 
-int main(void) {
+int test(void) {
     IntArray *ints = NULL;
     int8_t outcode;
     size_t out_size = 0;

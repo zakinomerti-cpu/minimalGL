@@ -15,7 +15,8 @@ typedef enum {
 } PV_OUTCODE;
 typedef int8_t (*pVoidArrayEachFn)(void *value, size_t index, void *args);
 
-#define PV_DECLARE_INTERFACE(interfaceName, owner, callback, type)	\
+#define PV_DECLARE_INTERFACE(interfaceName, owner, type)	\
+	typedef struct owner owner; \
 	typedef struct interfaceName { \
 		int8_t (*push)(owner* self, type* in); \
 		int8_t (*pop)(owner* self, type** out); \
@@ -27,7 +28,7 @@ typedef int8_t (*pVoidArrayEachFn)(void *value, size_t index, void *args);
 		int8_t (*reserve)(owner* self, size_t newCapacity); \
 		int8_t (*remove)(owner*, type** out, size_t index); \
 		int8_t (*clear)(owner*); \
-		int8_t (*foreach)(owner* array, callback c, void* args); \
+		int8_t (*foreach)(owner* array, pVoidArrayEachFn c, void* args); \
 	} interfaceName;
 
 #define PV_push(owner, pVoidArr, type) \
@@ -138,13 +139,19 @@ typedef int8_t (*pVoidArrayEachFn)(void *value, size_t index, void *args);
 	PV_clear(owner, pVoidArr) \
 	PV_foreach(owner, pVoidArr) \
 
-#define PV_DECLARE_CONTAINER(name, interfaceName, pVoidArr) \
-	typedef struct name { \
+#define PV_DECLARE_CONTAINER(name, funcNameThatUsedToCreateYourNewArray, interfaceName, pVoidArr) \
+	int8_t funcNameThatUsedToCreateYourNewArray( \
+		name** array, \
+		const char* file, \
+		size_t line, \
+		const char* func \
+	); \
+	struct name { \
 		pVoidArray* pVoidArr; \
 		const interfaceName* ops; \
-	} name;
+	};
 
-#define PV_REALIZE_CONTAINER(name, interfaceName, pVoidArr, newFuncName) \
+#define PV_REALIZE_CONTAINER(name, interfaceName, pVoidArr, funcNameThatUsedToCreateYourNewArray) \
 	static const interfaceName name##_ops = { \
 		name##_push, name##_pop, name##_get, \
 		name##_set, name##_last, name##_size, \
@@ -152,7 +159,7 @@ typedef int8_t (*pVoidArrayEachFn)(void *value, size_t index, void *args);
 		name##_remove, name##_clear, \
 		name##_foreach, \
 	}; \
-	int8_t newFuncName( \
+	int8_t funcNameThatUsedToCreateYourNewArray( \
 		name** array, \
 		const char* file, \
 		size_t line, \
@@ -175,16 +182,17 @@ typedef int8_t (*pVoidArrayEachFn)(void *value, size_t index, void *args);
 	return PV_OUTCODE_OK; \
 }
 
-struct pVoidArray;
-struct pVoidArrayInterface;
-PV_DECLARE_INTERFACE(pVoidArrayInterface, struct pVoidArray, pVoidArrayEachFn, void);
+#define PV_NEW(funcNameThatUsedToCreateYourNewArray, array) \
+	funcNameThatUsedToCreateYourNewArray(array, __FILE__, __LINE__, __func__)
 
-typedef struct pVoidArray {
+PV_DECLARE_INTERFACE(pVoidArrayInterface, pVoidArray, void)
+
+struct pVoidArray {
 	size_t size;
 	size_t capacity;
 	void** array;
 	const pVoidArrayInterface* ops;
-} pVoidArray;
+};
 
 int8_t pVoidArray_new_hidden(pVoidArray** array,
 	const char* file, size_t line, const char* func);
